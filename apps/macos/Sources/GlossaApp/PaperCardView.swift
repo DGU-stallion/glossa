@@ -329,11 +329,22 @@ public struct PaperCardView: View {
     }
 
     private func memoryCueBand(_ cue: MemoryCue) -> some View {
-        VStack(spacing: 0) {
+        let isFrequent = cue.lookupCount >= 3
+        return VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
+                if isFrequent {
+                    Text("第 \(cue.lookupCount) 次")
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(amberInk)
+                        .padding(.horizontal, 6.5)
+                        .padding(.vertical, 2)
+                        .background(amberSurface)
+                        .clipShape(Capsule())
+                }
+
                 Text(cueText(cue))
                     .font(.system(size: 11.5))
-                    .foregroundStyle(inkSecondary)
+                    .foregroundStyle(isFrequent ? amberInk : inkSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
@@ -361,7 +372,7 @@ public struct PaperCardView: View {
             .padding(.vertical, 9)
             .background {
                 ZStack {
-                    bandBg.opacity(0.85)
+                    (isFrequent ? amberSurface.opacity(0.32) : bandBg.opacity(0.85))
                     WindowDragSurface()
                 }
             }
@@ -375,7 +386,7 @@ public struct PaperCardView: View {
     private func cueText(_ cue: MemoryCue) -> String {
         let base = "上次查于 \(cue.relativeTimeText) · \(cue.previousAppName)"
         if let snippet = cue.previousSnippet, !snippet.isEmpty {
-            let short = snippet.count > 26 ? "\(snippet.prefix(26))…" : snippet
+            let short = snippet.count > 22 ? "\(snippet.prefix(22))…" : snippet
             return "\(base)（“\(short)”）"
         }
         return base

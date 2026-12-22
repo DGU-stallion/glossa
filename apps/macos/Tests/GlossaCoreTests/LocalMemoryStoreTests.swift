@@ -93,6 +93,19 @@ struct LocalMemoryStoreTests {
         #expect(fourth == nil)
     }
 
+    @Test("同一应用内非防抖时间段累计查询达到 3 次时主动返回记忆线索")
+    func returnsMemoryCueAfterThreeLookupsEvenInSameAppAndDay() {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        #expect(store.recordWordLookup(lemma: "leverage", rawText: "leverage", appBundle: "com.apple.Preview", appName: "Preview", contextSnippet: "s1", now: t0) == nil)
+        #expect(store.recordWordLookup(lemma: "leverage", rawText: "leverage", appBundle: "com.apple.Preview", appName: "Preview", contextSnippet: "s2", now: t0.addingTimeInterval(3600)) == nil)
+        let third = store.recordWordLookup(lemma: "leverage", rawText: "leverage", appBundle: "com.apple.Preview", appName: "Preview", contextSnippet: "s3", now: t0.addingTimeInterval(7200))
+        #expect(third?.lookupCount == 3)
+        #expect(third?.previousAppName == "Preview")
+    }
+
     @Test("analysis_cache 按归一化文本、模型和 Prompt 版本准确命中")
     func cachesAndRetrievesByCanonicalKey() {
         let (store, dir) = makeTempStore()

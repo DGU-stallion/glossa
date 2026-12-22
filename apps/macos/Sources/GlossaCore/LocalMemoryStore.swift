@@ -190,7 +190,8 @@ public final class LocalMemoryStore: @unchecked Sendable {
 
                 let crossDay = elapsed >= 24 * 3600
                 let crossApp = existing.lastAppBundle != appBundle
-                guard crossDay || crossApp else { return nil }
+                let frequentLookup = newCount >= 3
+                guard crossDay || crossApp || frequentLookup else { return nil }
 
                 return MemoryCue(
                     memoryKey: key,

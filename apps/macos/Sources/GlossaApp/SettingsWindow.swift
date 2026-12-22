@@ -1,3 +1,5 @@
+import AppKit
+import Carbon
 import Foundation
 import GlossaCore
 import ServiceManagement
@@ -61,6 +63,7 @@ public final class SettingsStore: ObservableObject {
     private let defaults = UserDefaults.standard
     private let translationModeKey = "glossa.translation.mode"
     private let shortcutKey = "glossa.capture.shortcut"
+    private let customHotkeyKey = "glossa.capture.customHotkey.v1"
     private let clipboardFallbackKey = "glossa.capture.clipboardFallback"
     private let terminalClipboardKey = "glossa.capture.terminalClipboard"
     private let launchAtLoginKey = "glossa.general.launchAtLogin"
@@ -83,12 +86,9 @@ public final class SettingsStore: ObservableObject {
         }
     }
 
-    @Published public var shortcutPreset: TriggerShortcutPreset {
-        didSet {
-            defaults.set(shortcutPreset.rawValue, forKey: shortcutKey)
-            onShortcutChanged?(shortcutPreset)
-        }
-    }
+    @Published public var triggerHotkey: CustomHotkey = .optionD
+    @Published public var isRecordingHotkey = false
+    @Published public var hotkeyConflictMessage: String?
 
     @Published public var allowClipboardFallback: Bool {
         didSet {
@@ -166,7 +166,7 @@ public final class SettingsStore: ObservableObject {
     @Published public var appleTranslationStatus: TranslationPackStatus = .unsupportedOS
     @Published public var isDictionarySQLiteLoaded = false
 
-    public var onShortcutChanged: ((TriggerShortcutPreset) -> Void)?
+    public var onShortcutChanged: ((CustomHotkey) -> OSStatus)?
     public var onSettingsChanged: (() -> Void)?
     public var onOpenAccessibilitySettings: (() -> Void)?
     public var onRefreshPermissions: (() -> Void)?
@@ -228,8 +228,15 @@ public final class SettingsStore: ObservableObject {
             ?? legacy?.string(forKey: "chunkly.translation.mode")
         translationMode = savedMode.flatMap(TranslationEngineMode.init(rawValue:)) ?? .auto
 
-        let savedShortcut = defaults.string(forKey: shortcutKey)
-        shortcutPreset = savedShortcut.flatMap(TriggerShortcutPreset.init(rawValue:)) ?? .optionD
+        if let data = defaults.data(forKey: customHotkeyKey),
+           let decoded = try? JSONDecoder().decode(CustomHotkey.self, from: data) {
+            triggerHotkey = decoded
+        } else if let savedShortcut = defaults.string(forKey: shortcutKey),
+                  let migrated = CustomHotkey.fromLegacyPreset(savedShortcut) {
+            triggerHotkey = migrated
+        } else {
+            triggerHotkey = .optionD
+        }
 
         if defaults.object(forKey: clipboardFallbackKey) != nil {
             allowClipboardFallback = defaults.bool(forKey: clipboardFallbackKey)
@@ -337,6 +344,76 @@ public final class SettingsStore: ObservableObject {
         if editingProviderID == id, let fallback = providers.first {
             editingProviderID = fallback.id
         }
+    }
+
+    private var hotkeyMonitor: Any?
+
+    public func startRecordingHotkey() {
+        stopRecordingHotkey()
+        isRecordingHotkey = true
+        hotkeyConflictMessage = nil
+        hotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            let keyCode = UInt32(event.keyCode)
+            let mods = CustomHotkey.carbonModifiers(from: event.modifierFlags)
+
+            // 单独按 Esc 取消录制，不误改快捷键。
+            if Int(keyCode) == kVK_Escape && mods == 0 {
+                Task { @MainActor in self.stopRecordingHotkey() }
+                return nil
+            }
+
+            // 必须包含至少一个主要修饰键（⌘ / ⌥ / ⌃），防止误劫持普通打字键。
+            let requiredMask = UInt32(cmdKey | optionKey | controlKey)
+            guard (mods & requiredMask) != 0 else {
+                Task { @MainActor in
+                    self.hotkeyConflictMessage = "请至少搭配 ⌘、⌥ 或 ⌃ 中的一个修饰键"
+                }
+                return nil
+            }
+
+            let display = CustomHotkey.formatDisplay(
+                keyCode: keyCode,
+                modifiers: mods,
+                fallbackChars: event.charactersIgnoringModifiers
+            )
+            let candidate = CustomHotkey(keyCode: keyCode, modifiers: mods, displayName: display)
+            Task { @MainActor in
+                self.stopRecordingHotkey()
+                self.applyTriggerHotkey(candidate)
+            }
+            return nil
+        }
+    }
+
+    public func stopRecordingHotkey() {
+        if let hotkeyMonitor {
+            NSEvent.removeMonitor(hotkeyMonitor)
+            self.hotkeyMonitor = nil
+        }
+        isRecordingHotkey = false
+    }
+
+    @discardableResult
+    public func applyTriggerHotkey(_ candidate: CustomHotkey) -> Bool {
+        let status = onShortcutChanged?(candidate) ?? noErr
+        guard status == noErr else {
+            hotkeyConflictMessage = "快捷键「\(candidate.displayName)」已被占用或冲突（错误 \(status)），已保留「\(triggerHotkey.displayName)」"
+            return false
+        }
+        triggerHotkey = candidate
+        hotkeyConflictMessage = nil
+        if let data = try? JSONEncoder().encode(candidate) {
+            defaults.set(data, forKey: customHotkeyKey)
+        }
+        defaults.set(candidate.displayName, forKey: shortcutKey)
+        onSettingsChanged?()
+        return true
+    }
+
+    public func resetHotkeyToDefault() {
+        stopRecordingHotkey()
+        applyTriggerHotkey(.optionD)
     }
 
     public func selectProviderForEditing(_ id: String) {
@@ -573,14 +650,48 @@ public struct SettingsWindowView: View {
             cardContainer {
                 VStack(spacing: 0) {
                     infoRow(label: "划词热键", verticalPadding: 8) {
-                        Picker("", selection: $settings.shortcutPreset) {
-                            ForEach(TriggerShortcutPreset.allCases) { preset in
-                                Text(preset.rawValue).tag(preset)
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(spacing: 8) {
+                                Button {
+                                    if settings.isRecordingHotkey {
+                                        settings.stopRecordingHotkey()
+                                    } else {
+                                        settings.startRecordingHotkey()
+                                    }
+                                } label: {
+                                    Text(settings.isRecordingHotkey ? "请按下组合键（Esc 取消）" : settings.triggerHotkey.displayName)
+                                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(settings.isRecordingHotkey ? accentGreen : inkPrimary)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 5)
+                                        .background(settings.isRecordingHotkey ? sageSurface : bandBg)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                .stroke(settings.isRecordingHotkey ? accentGreen : borderHairline, lineWidth: 1)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+
+                                if settings.triggerHotkey != .optionD {
+                                    Button("恢复默认") {
+                                        settings.resetHotkeyToDefault()
+                                    }
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(inkMuted)
+                                    .buttonStyle(.plain)
+                                }
+
+                                Spacer()
+                            }
+
+                            if let conflict = settings.hotkeyConflictMessage {
+                                Text(conflict)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(amberInk)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .frame(width: 260)
                     }
 
                     rowDivider

@@ -65,10 +65,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             self.panelController.setOpacity(self.settingsStore.panelOpacity)
             self.rebuildMenu()
         }
-        settingsStore.onShortcutChanged = { [weak self] preset in
-            guard let self else { return }
-            _ = self.hotkeyManager.registerTrigger(preset)
-            self.rebuildMenu()
+        settingsStore.onShortcutChanged = { [weak self] hotkey in
+            guard let self else { return noErr }
+            let status = self.hotkeyManager.registerTrigger(hotkey)
+            if status == noErr {
+                self.rebuildMenu()
+            }
+            return status
         }
         settingsStore.onOpenAccessibilitySettings = { [weak self] in
             self?.openAccessibilitySettings()
@@ -79,13 +82,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setupHotkeys() {
-        var preset = settingsStore.shortcutPreset
-        let ok = hotkeyManager.registerTrigger(preset)
-        if !ok {
-            // 兜底切换热键，避免与系统已有快捷键冲突时无法触发。
-            preset = .controlOptionSpace
-            _ = hotkeyManager.registerTrigger(preset)
-            settingsStore.shortcutPreset = preset
+        let saved = settingsStore.triggerHotkey
+        let status = hotkeyManager.registerTrigger(saved)
+        if status != noErr {
+            // 启动时若保存的热键冲突，保留提示并尝试回退至默认 ⌥ D（若也冲突则提示用户修改）。
+            if saved != .optionD && hotkeyManager.registerTrigger(.optionD) == noErr {
+                settingsStore.hotkeyConflictMessage = "保存的快捷键「\(saved.displayName)」已被占用，已临时回退至「⌥ D」"
+            } else {
+                settingsStore.hotkeyConflictMessage = "快捷键「\(saved.displayName)」已被占用（错误 \(status)），请在设置中更换"
+            }
         }
 
         hotkeyManager.onTrigger = { [weak self] in
@@ -403,14 +408,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
 
         let hotkeyMenu = NSMenu()
-        for preset in TriggerShortcutPreset.allCases {
-            let item = NSMenuItem(title: preset.rawValue, action: #selector(selectHotkeyPreset(_:)), keyEquivalent: "")
+        for preset in [CustomHotkey.optionD, CustomHotkey.optionSpace, CustomHotkey.controlOptionSpace] {
+            let item = NSMenuItem(title: preset.displayName, action: #selector(selectHotkeyPreset(_:)), keyEquivalent: "")
             item.target = self
-            item.representedObject = preset.rawValue
-            item.state = (preset == settingsStore.shortcutPreset) ? .on : .off
+            item.representedObject = preset.displayName
+            item.state = (preset == settingsStore.triggerHotkey) ? .on : .off
             hotkeyMenu.addItem(item)
         }
-        let hotkeyRoot = NSMenuItem(title: "快捷键 (\(settingsStore.shortcutPreset.rawValue))", action: nil, keyEquivalent: "")
+        hotkeyMenu.addItem(.separator())
+        let customItem = NSMenuItem(title: "自定义快捷键...", action: #selector(openSettingsWindow), keyEquivalent: "")
+        customItem.target = self
+        hotkeyMenu.addItem(customItem)
+        let currentHotkeyLabel = hotkeyManager.currentHotkey?.displayName ?? settingsStore.triggerHotkey.displayName
+        let hotkeyRoot = NSMenuItem(title: "快捷键 (\(currentHotkeyLabel))", action: nil, keyEquivalent: "")
         hotkeyRoot.submenu = hotkeyMenu
         menu.addItem(hotkeyRoot)
 
@@ -460,11 +470,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func selectHotkeyPreset(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String,
-              let preset = TriggerShortcutPreset(rawValue: raw) else { return }
-        if hotkeyManager.registerTrigger(preset) {
-            settingsStore.shortcutPreset = preset
-            rebuildMenu()
+              let preset = CustomHotkey.fromLegacyPreset(raw) else { return }
+        if !settingsStore.applyTriggerHotkey(preset) {
+            showSettingsWindow(tab: .general)
         }
+        rebuildMenu()
     }
 
     @objc private func toggleClipboardFallback() {
