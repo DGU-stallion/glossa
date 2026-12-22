@@ -5,51 +5,38 @@
 ## 核心概念
 
 **意群（chunk）**
-一组共同构成一个语义单元的英文词。本项目要切分的目标。不是"词组"（phrase）的同义词——意群按**口语停顿/呼吸点**划分，不严格按语法结构。
-_Avoid_: 词组、短语块、segment（segment 在本项目另有含义）
-
-**chunk 边界（chunk boundary）**
-两个相邻意群之间的切点。永远落在原文字符之间，不消耗字符。
-
-**segment（分段）**
-为**并发请求**把长文本切成的片段。与 chunk 是不同层级的概念：
-
-- segment 是**请求单位**，只按句末标点切（句末永远是合法的 chunk 边界，所以切 segment 不会切开 chunk）。
-- chunk 是**输出单位**，是给读者看的意群。
-
-_Avoid_: 用 "segment" 指意群。
-
-**offset 对齐（offset alignment）**
-把 LLM 返回的 chunk 文本字符串映射回原文的 `startOffset`/`endOffset`。实现方式是从游标处顺序 `indexOf`，不做模糊匹配。
+一组共同构成一个语义单元的英文词，按口语停顿 / 呼吸点划分，不严格等同语法短语。
 
 **无损（lossless）**
-一条硬性契约：所有 chunk 按顺序拼接，必须逐字符等于原文。包括空白。测试名里出现 "无损" 即指此契约。
+切分片段按顺序拼接后与原文一致的校验契约。`RuleChunkerTests.swift` 与 `LongSentenceAnalyzerTests.swift` 守着这条。
 
 **空隙（gap）**
-原文中不属于任何 chunk 的字符区间（通常是 chunk 之间的空白）。渲染时不加高亮色，但必须保留，否则破坏无损契约。
+原文中不属于任何 chunk 的空白区间，拼回原文时必须保留。
 
 ## 架构
 
-**engine**（`packages/engine`）
-意群切分能力。纯 TS，无浏览器或 DOM 依赖。对外只暴露 `chunk(text, options)`。
+**Glossa**（`apps/macos`）
+原生 macOS 菜单栏划词阅读辅助应用，分为纯逻辑与数据层 `GlossaCore`、UI 与系统集成层 `GlossaApp`、核心单测 `GlossaCoreTests`。
 
-**extension**（`apps/extension`）
-MV3 浏览器插件。负责 DOM 提取、渲染、设置页。不含切分逻辑。
+**Chunkly（历史归档）**
+本项目早期 Chrome 插件与 TypeScript 引擎名称，现已通过 Git 标签 `chunkly-final` 归档，不在主干维护。
 
 **provider**
-一个 OpenAI 兼容的 LLM 端点配置：`{ baseURL, apiKey, model }`。
+一个独立的 OpenAI 兼容 LLM 供应商档案：`{ id, name, baseURL, apiKey, model, isBuiltIn }`。
 
 **preset（预设）**
-设置页里的 provider 快捷选项：`commandcode` | `glm` | `local` | `custom`。
+Glossa 内置的供应商快捷档案：`Google AI Studio` | `DeepSeek` | `OpenAI`，另支持用户添加自定义中转站或本地网关（如 Ollama / Magpie）。
 
 **reasoningEffort**
-透传给 provider 的 `reasoning_effort`。`"off"` 关闭 thinking，实测延迟减半且质量不变。注意各 provider 取值不同，GLM 不接受 `off`。
+透传给 provider 的 `reasoning_effort`。Glossa 仅对 `glm` 系列发送 `"low"`，其余默认留空。
 
-## 渲染
+## 交互与数据
 
-**applyHighlight**
-在真实 DOM 上把 chunk 渲染为高亮 `<span>`。必须保留原始文本节点，以便撤销。
-_Avoid_: 说"替换选中内容"——替换是不可撤销的，见 ADR-0001。
+**Paper Card（纸感卡片）**
+Glossa 的浮窗与管理窗口统一视觉语言（暖纸底 `#FAF9F5`、森林绿主色 `#2D5A4A`、Georgia 衬线词头、无冗余边框）。
 
-**撤销（undo）**
-移除所有 `chunkly-chunk` span 并把父节点 `normalize()`，使 DOM 文本节点回到高亮前的状态。
+**MemoryCue（记忆线索）**
+同一单词跨天或跨应用再次查询时，在单词卡片顶部展示的温和回忆条（支持一键静音，同应用 30 分钟内防抖不计数）。
+
+**熟词生义（polysemy）**
+常见英文词在当前语境下出现容易误解的词义偏移（不含不同词性的高频本义，例如 `present` 名词“礼物”与动词“呈现/带来”不算熟词生义）。

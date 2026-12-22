@@ -1,7 +1,12 @@
 node_modules/
 dist/
+.build/
+.swiftpm/
 .DS_Store
 *.log
 .env
 .env.local
 *.zip
+*.swp
+.scratch/
+.stitch/
