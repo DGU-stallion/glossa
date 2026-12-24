@@ -60,7 +60,7 @@ public final class SettingsStore: ObservableObject {
     public static let googleAIStudioID = "google-ai-studio"
     private static let launchAtLoginApprovalMessage = "请在「系统设置 → 通用 → 登录项」中允许 Glossa"
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
     private let translationModeKey = "glossa.translation.mode"
     private let shortcutKey = "glossa.capture.shortcut"
     private let customHotkeyKey = "glossa.capture.customHotkey.v1"
@@ -170,6 +170,7 @@ public final class SettingsStore: ObservableObject {
     public var onSettingsChanged: (() -> Void)?
     public var onOpenAccessibilitySettings: (() -> Void)?
     public var onRefreshPermissions: (() -> Void)?
+    public var onOpenDiagnostics: (() -> Void)?
 
     public static let defaultProviders: [AIProviderProfile] = [
         AIProviderProfile(
@@ -221,7 +222,8 @@ public final class SettingsStore: ObservableObject {
         editingProviderIndex.map { providers[$0] }
     }
 
-    public init() {
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         let legacy = UserDefaults(suiteName: "dev.chunkly.stage0")
 
         let savedMode = defaults.string(forKey: translationModeKey)
@@ -560,8 +562,10 @@ public struct SettingsWindowView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(width: 616, height: 500)
+        .frame(width: 616, height: 560)
         .background(paperBg)
+        .preferredColorScheme(.light)
+        .tint(accentGreen)
     }
 
     private var headerTabBar: some View {
@@ -604,209 +608,226 @@ public struct SettingsWindowView: View {
     }
 
     private var generalTab: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            cardContainer {
-                VStack(spacing: 0) {
-                    infoRow(label: "系统权限", verticalPadding: 8) {
-                        HStack(spacing: 8) {
-                            Circle()
-                                .fill(settings.isAXTrusted ? accentGreen : amberInk)
-                                .frame(width: 7, height: 7)
-                            Text(settings.isAXTrusted ? "已开启" : "未开启")
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(inkPrimary)
-                            Spacer()
-                            Button("打开系统设置") {
-                                settings.onOpenAccessibilitySettings?()
-                            }
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(accentGreen)
-                            .buttonStyle(.plain)
-                            Button("刷新") {
-                                settings.onRefreshPermissions?()
-                            }
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(inkMuted)
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    rowDivider
-
-                    infoRow(label: "离线词典", verticalPadding: 8) {
-                        HStack(spacing: 8) {
-                            Circle()
-                                .fill(settings.isDictionarySQLiteLoaded ? accentGreen : amberInk)
-                                .frame(width: 7, height: 7)
-                            Text(settings.isDictionarySQLiteLoaded ? "ECDICT" : "系统词典兜底")
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(inkPrimary)
-                            Spacer()
-                        }
-                    }
-                }
-            }
-
-            cardContainer {
-                VStack(spacing: 0) {
-                    infoRow(label: "划词热键", verticalPadding: 8) {
-                        VStack(alignment: .leading, spacing: 5) {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 11) {
+                cardContainer {
+                    VStack(spacing: 0) {
+                        infoRow(label: "系统权限", verticalPadding: 8) {
                             HStack(spacing: 8) {
-                                Button {
-                                    if settings.isRecordingHotkey {
-                                        settings.stopRecordingHotkey()
-                                    } else {
-                                        settings.startRecordingHotkey()
-                                    }
-                                } label: {
-                                    Text(settings.isRecordingHotkey ? "请按下组合键（Esc 取消）" : settings.triggerHotkey.displayName)
-                                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                                        .foregroundStyle(settings.isRecordingHotkey ? accentGreen : inkPrimary)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 5)
-                                        .background(settings.isRecordingHotkey ? sageSurface : bandBg)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                .stroke(settings.isRecordingHotkey ? accentGreen : borderHairline, lineWidth: 1)
-                                        )
+                                Circle()
+                                    .fill(settings.isAXTrusted ? accentGreen : amberInk)
+                                    .frame(width: 7, height: 7)
+                                Text(settings.isAXTrusted ? "已开启" : "未开启")
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(inkPrimary)
+                                Spacer()
+                                Button("打开系统设置") {
+                                    settings.onOpenAccessibilitySettings?()
                                 }
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(accentGreen)
                                 .buttonStyle(.plain)
-
-                                if settings.triggerHotkey != .optionD {
-                                    Button("恢复默认") {
-                                        settings.resetHotkeyToDefault()
-                                    }
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(inkMuted)
-                                    .buttonStyle(.plain)
+                                Button("刷新") {
+                                    settings.onRefreshPermissions?()
                                 }
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(inkMuted)
+                                .buttonStyle(.plain)
+                            }
+                        }
 
+                        rowDivider
+
+                        infoRow(label: "离线词典", verticalPadding: 8) {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(settings.isDictionarySQLiteLoaded ? accentGreen : amberInk)
+                                    .frame(width: 7, height: 7)
+                                Text(settings.isDictionarySQLiteLoaded ? "ECDICT" : "系统词典兜底")
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(inkPrimary)
                                 Spacer()
                             }
-
-                            if let conflict = settings.hotkeyConflictMessage {
-                                Text(conflict)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(amberInk)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    }
-
-                    rowDivider
-
-                    infoRow(label: "剪贴板兜底", verticalPadding: 8) {
-                        HStack {
-                            Spacer()
-                            Toggle("", isOn: $settings.allowClipboardFallback)
-                                .labelsHidden()
-                                .toggleStyle(.switch)
-                                .controlSize(.small)
-                        }
-                    }
-
-                    rowDivider
-
-                    infoRow(label: "终端剪贴板", verticalPadding: 8) {
-                        HStack {
-                            Spacer()
-                            Toggle("", isOn: $settings.allowTerminalClipboard)
-                                .labelsHidden()
-                                .toggleStyle(.switch)
-                                .controlSize(.small)
                         }
                     }
                 }
-            }
 
-            cardContainer {
-                VStack(spacing: 0) {
-                    infoRow(label: "开机自启", verticalPadding: 8) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
+                cardContainer {
+                    VStack(spacing: 0) {
+                        infoRow(label: "划词热键", verticalPadding: 8) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(spacing: 8) {
+                                    Button {
+                                        if settings.isRecordingHotkey {
+                                            settings.stopRecordingHotkey()
+                                        } else {
+                                            settings.startRecordingHotkey()
+                                        }
+                                    } label: {
+                                        Text(settings.isRecordingHotkey ? "请按下组合键（Esc 取消）" : settings.triggerHotkey.displayName)
+                                            .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                            .foregroundStyle(settings.isRecordingHotkey ? accentGreen : inkPrimary)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 5)
+                                            .background(settings.isRecordingHotkey ? sageSurface : bandBg)
+                                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                    .stroke(settings.isRecordingHotkey ? accentGreen : borderHairline, lineWidth: 1)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    if settings.triggerHotkey != .optionD {
+                                        Button("恢复默认") {
+                                            settings.resetHotkeyToDefault()
+                                        }
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(inkMuted)
+                                        .buttonStyle(.plain)
+                                    }
+
+                                    Spacer()
+                                }
+
+                                if let conflict = settings.hotkeyConflictMessage {
+                                    Text(conflict)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(amberInk)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+
+                        rowDivider
+
+                        infoRow(label: "增强兼容", verticalPadding: 8) {
+                            HStack(spacing: 12) {
+                                Text("常规方式取词失败时自动模拟复制")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(inkMuted)
                                 Spacer()
-                                Toggle("", isOn: $settings.launchAtLogin)
+                                Toggle("", isOn: $settings.allowClipboardFallback)
                                     .labelsHidden()
                                     .toggleStyle(.switch)
                                     .controlSize(.small)
                             }
-
-                            if let status = settings.launchAtLoginStatus {
-                                Text(status)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(amberInk)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
                         }
-                    }
 
-                    rowDivider
-
-                    infoRow(label: "浮窗透明度", verticalPadding: 8) {
-                        HStack(spacing: 10) {
-                            Slider(value: $settings.panelOpacity, in: 0.78...1.0, step: 0.02)
-                                .tint(accentGreen)
-                            Text("\(Int((settings.panelOpacity * 100).rounded()))%")
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(inkSecondary)
-                                .frame(width: 40, alignment: .trailing)
-                        }
-                    }
-
-                    rowDivider
-
-                    infoRow(label: "朗读引擎", verticalPadding: 8) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Picker("", selection: $settings.speechEngine) {
-                                ForEach(SpeechEngineMode.allCases) { mode in
-                                    Text(mode.rawValue).tag(mode)
-                                }
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .frame(width: 150, alignment: .leading)
-
-                            if settings.speechEngine == .googleGemini && settings.googleAPIKey.isEmpty {
-                                Text("需在「AI 模型」填写 Google AI Studio Key，未填写时自动回落离线朗读")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(amberInk)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    }
-
-                    rowDivider
-
-                    infoRow(label: "朗读口音", verticalPadding: 8) {
-                        Picker("", selection: $settings.speechAccent) {
-                            ForEach(SpeechAccent.allCases) { accent in
-                                Text(accent.displayName).tag(accent)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .frame(width: 160)
-                    }
-
-                    if settings.speechEngine == .googleGemini {
                         rowDivider
 
-                        infoRow(label: "TTS 模型", verticalPadding: 8) {
-                            TextField("gemini-2.5-flash-preview-tts", text: $settings.googleTTSModel)
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(inkPrimary)
-                                .autocorrectionDisabled()
+                        infoRow(label: "终端取词", verticalPadding: 8) {
+                            HStack(spacing: 12) {
+                                Text("默认关闭，防止影响终端操作与剪贴板")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(inkMuted)
+                                Spacer()
+                                Toggle("", isOn: $settings.allowTerminalClipboard)
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
+                                    .controlSize(.small)
+                            }
                         }
                     }
                 }
-            }
 
-            Spacer()
+                cardContainer {
+                    VStack(spacing: 0) {
+                        infoRow(label: "开机自启", verticalPadding: 8) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Spacer()
+                                    Toggle("", isOn: $settings.launchAtLogin)
+                                        .labelsHidden()
+                                        .toggleStyle(.switch)
+                                        .controlSize(.small)
+                                }
+
+                                if let status = settings.launchAtLoginStatus {
+                                    Text(status)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(amberInk)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+
+                        rowDivider
+
+                        infoRow(label: "浮窗透明度", verticalPadding: 8) {
+                            HStack(spacing: 10) {
+                                Slider(value: $settings.panelOpacity, in: 0.78...1.0, step: 0.02)
+                                    .tint(accentGreen)
+                                Text("\(Int((settings.panelOpacity * 100).rounded()))%")
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundStyle(inkSecondary)
+                                    .frame(width: 40, alignment: .trailing)
+                            }
+                        }
+
+                        rowDivider
+
+                        infoRow(label: "朗读引擎", verticalPadding: 8) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Picker("", selection: $settings.speechEngine) {
+                                    ForEach(SpeechEngineMode.allCases) { mode in
+                                        Text(mode.rawValue).tag(mode)
+                                    }
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.menu)
+                                .frame(width: 150, alignment: .leading)
+
+                                if settings.speechEngine == .googleGemini && settings.googleAPIKey.isEmpty {
+                                    Text("需在「AI 模型」填写 Google AI Studio Key，未填写时自动回落离线朗读")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(amberInk)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+
+                        rowDivider
+
+                        infoRow(label: "朗读口音", verticalPadding: 8) {
+                            Picker("", selection: $settings.speechAccent) {
+                                ForEach(SpeechAccent.allCases) { accent in
+                                    Text(accent.displayName).tag(accent)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.segmented)
+                            .frame(width: 160)
+                        }
+
+                        if settings.speechEngine == .googleGemini {
+                            rowDivider
+
+                            infoRow(label: "TTS 模型", verticalPadding: 8) {
+                                TextField("gemini-2.5-flash-preview-tts", text: $settings.googleTTSModel)
+                                    .textFieldStyle(.plain)
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundStyle(inkPrimary)
+                                    .autocorrectionDisabled()
+                            }
+                        }
+                    }
+                }
+
+                HStack {
+                    Spacer()
+                    Button("打开取词诊断...") {
+                        settings.onOpenDiagnostics?()
+                    }
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(inkMuted)
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 2)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 16)
     }
 
     private var translationTab: some View {

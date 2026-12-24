@@ -110,5 +110,7 @@ public struct DiagnosticsWindowView: View {
         .padding(18)
         .frame(minWidth: 780, minHeight: 520)
         .background(paperBg)
+        .preferredColorScheme(.light)
+        .tint(Color(red: 45 / 255, green: 90 / 255, blue: 74 / 255))
     }
 }

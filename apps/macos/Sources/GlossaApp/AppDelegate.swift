@@ -79,6 +79,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsStore.onRefreshPermissions = { [weak self] in
             self?.refreshSystemProbes(promptAX: false)
         }
+        settingsStore.onOpenDiagnostics = { [weak self] in
+            self?.openDiagnosticsWindow()
+        }
     }
 
     private func setupHotkeys() {
@@ -342,6 +345,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let settingsItem = NSMenuItem(title: "设置...", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settingsItem.target = self
         appMenu.addItem(settingsItem)
+        let learningItem = NSMenuItem(title: "学习记录...", action: #selector(openLearningWindow), keyEquivalent: "l")
+        learningItem.target = self
+        appMenu.addItem(learningItem)
         appMenu.addItem(.separator())
         let quitItem = NSMenuItem(title: "退出 Glossa", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
@@ -424,33 +430,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeyRoot.submenu = hotkeyMenu
         menu.addItem(hotkeyRoot)
 
-        let clipItem = NSMenuItem(title: "剪贴板兜底", action: #selector(toggleClipboardFallback), keyEquivalent: "")
-        clipItem.target = self
-        clipItem.state = settingsStore.allowClipboardFallback ? .on : .off
-        menu.addItem(clipItem)
-
-        let termClipItem = NSMenuItem(title: "终端剪贴板", action: #selector(toggleTerminalClipboard), keyEquivalent: "")
-        termClipItem.target = self
-        termClipItem.state = settingsStore.allowTerminalClipboard ? .on : .off
-        menu.addItem(termClipItem)
-
         menu.addItem(.separator())
-
-        let settingsItem = NSMenuItem(title: "设置...", action: #selector(openSettingsWindow), keyEquivalent: ",")
-        settingsItem.target = self
-        menu.addItem(settingsItem)
 
         let learningItem = NSMenuItem(title: "学习记录...", action: #selector(openLearningWindow), keyEquivalent: "l")
         learningItem.target = self
         menu.addItem(learningItem)
 
-        let diagItem = NSMenuItem(title: "取词诊断...", action: #selector(openDiagnosticsWindow), keyEquivalent: "d")
-        diagItem.target = self
-        menu.addItem(diagItem)
-
-        let recheckItem = NSMenuItem(title: "刷新状态", action: #selector(recheckPermissions), keyEquivalent: "")
-        recheckItem.target = self
-        menu.addItem(recheckItem)
+        let settingsItem = NSMenuItem(title: "设置...", action: #selector(openSettingsWindow), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
 
         menu.addItem(.separator())
 
@@ -477,20 +465,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildMenu()
     }
 
-    @objc private func toggleClipboardFallback() {
-        settingsStore.allowClipboardFallback.toggle()
-        rebuildMenu()
-    }
-
-    @objc private func toggleTerminalClipboard() {
-        settingsStore.allowTerminalClipboard.toggle()
-        rebuildMenu()
-    }
-
-    @objc private func recheckPermissions() {
-        refreshSystemProbes(promptAX: false)
-    }
-
     @objc private func openAccessibilitySettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
@@ -509,6 +483,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 defer: false
             )
             window.title = "Glossa 学习记录"
+            window.appearance = NSAppearance(named: .aqua)
             window.backgroundColor = NSColor(red: 250 / 255, green: 249 / 255, blue: 245 / 255, alpha: 1)
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: view)
@@ -538,16 +513,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             let view = SettingsWindowView(settings: settingsStore)
             let hosting = NSHostingView(rootView: view)
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 616, height: 500),
+                contentRect: NSRect(x: 0, y: 0, width: 616, height: 560),
                 styleMask: [.titled, .closable, .miniaturizable],
                 backing: .buffered,
                 defer: false
             )
             window.title = "Glossa 设置"
+            window.appearance = NSAppearance(named: .aqua)
             window.backgroundColor = NSColor(red: 250 / 255, green: 249 / 255, blue: 245 / 255, alpha: 1)
             window.isReleasedWhenClosed = false
             window.contentView = hosting
-            window.setContentSize(NSSize(width: 616, height: 500))
+            window.setContentSize(NSSize(width: 616, height: 560))
             window.center()
             settingsWindow = window
         }
@@ -578,6 +554,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 defer: false
             )
             window.title = "Glossa 取词诊断"
+            window.appearance = NSAppearance(named: .aqua)
+            window.backgroundColor = NSColor(red: 250 / 255, green: 249 / 255, blue: 245 / 255, alpha: 1)
             window.center()
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: view)

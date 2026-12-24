@@ -77,6 +77,7 @@ public final class PaperCardPanelController {
         )
         p.isFloatingPanel = true
         p.level = .popUpMenu
+        p.appearance = NSAppearance(named: .aqua)
         p.backgroundColor = .clear
         p.isOpaque = false
         p.alphaValue = CGFloat(min(1.0, max(0.78, opacity)))

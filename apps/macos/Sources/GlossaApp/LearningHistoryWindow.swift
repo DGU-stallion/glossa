@@ -75,6 +75,14 @@ public final class LearningHistoryViewModel: ObservableObject {
         reload()
     }
 
+    #if DEBUG
+    func setSnapshotRowsForDebug(_ rows: [LearningWordRow]) {
+        enrichmentTask?.cancel()
+        enrichmentTask = nil
+        self.rows = rows
+    }
+    #endif
+
     public func reload() {
         searchDebounceTask?.cancel()
         searchDebounceTask = nil
@@ -282,6 +290,8 @@ public struct LearningHistoryWindowView: View {
         .padding(18)
         .frame(minWidth: 680, minHeight: 480)
         .background(paperBg)
+        .preferredColorScheme(.light)
+        .tint(accentGreen)
     }
 
     private var headerBar: some View {

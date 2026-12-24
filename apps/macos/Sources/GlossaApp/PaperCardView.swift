@@ -118,6 +118,8 @@ public struct PaperCardView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(borderOuter, lineWidth: 1)
         )
+        .preferredColorScheme(.light)
+        .tint(accentGreen)
     }
 
     private var sentenceCompactTranslationOnly: some View {
@@ -367,6 +369,7 @@ public struct PaperCardView: View {
                     .overlay(Capsule().stroke(borderHairline, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
+                .fixedSize()
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 9)
@@ -384,12 +387,10 @@ public struct PaperCardView: View {
     }
 
     private func cueText(_ cue: MemoryCue) -> String {
-        let base = "上次查于 \(cue.relativeTimeText) · \(cue.previousAppName)"
-        if let snippet = cue.previousSnippet, !snippet.isEmpty {
-            let short = snippet.count > 22 ? "\(snippet.prefix(22))…" : snippet
-            return "\(base)（“\(short)”）"
+        if cue.previousAppName.isEmpty {
+            return "上次查于 \(cue.relativeTimeText)"
         }
-        return base
+        return "上次查于 \(cue.relativeTimeText) · \(cue.previousAppName)"
     }
 
     private var wordCardContent: some View {
