@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <sub>观看高清演示视频：<a href="docs/images/glossa-intro.mp4">glossa-intro.mp4（1080p，38 秒）</a></sub>
+  <sub>观看高清演示视频：<a href="docs/images/glossa-intro.mp4">glossa-intro.mp4（1080p，19 秒）</a></sub>
 </p>
 
 ---
